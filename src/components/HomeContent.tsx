@@ -13,6 +13,33 @@ type Props = {
 export default function HomeContent({ initialLang }: Props) {
   const [lang, setLang] = useState<Lang>(initialLang);
   const chosenByUser = useRef(false);
+  // 받기 전에는 모두 0, 받으면 실제 값으로 갱신
+  const [clicks, setClicks] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    fetch("/api/clicks", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Record<string, number> | null) => {
+        if (!data) return;
+        // 응답이 오기 전에 누른 클릭은 그대로 살려 둔다
+        setClicks((prev) => {
+          const next = { ...data };
+          for (const [id, count] of Object.entries(prev)) {
+            next[id] = Math.max(next[id] ?? 0, count);
+          }
+          return next;
+        });
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleLinkClick = (id: string) => {
+    // 화면은 바로 +1, 저장은 뒤에서 (새 탭이 열려도 요청이 끝까지 가도록 keepalive)
+    setClicks((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+    fetch(`/api/clicks/${encodeURIComponent(id)}`, { method: "POST", keepalive: true }).catch(
+      () => {},
+    );
+  };
 
   // 브라우저에서 OS 언어를 한 번 더 확인 (사용자가 직접 고르기 전까지만)
   useEffect(() => {
@@ -52,7 +79,11 @@ export default function HomeContent({ initialLang }: Props) {
         <ul className="mt-12 flex w-full flex-col gap-5">
           {links.map((link) => (
             <li key={link.id}>
-              <LinkCard link={link} />
+              <LinkCard
+                link={link}
+                clicks={clicks[link.id] ?? 0}
+                onClick={() => handleLinkClick(link.id)}
+              />
             </li>
           ))}
         </ul>
